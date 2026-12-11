@@ -1,0 +1,49 @@
+// Offline first: everything the app needs is cached on the first visit, so it works on the mountain without signal.
+// 1797010927069 changes with every build; a new build gets a new cache and the old one is removed.
+const CACHE = 'follow-tom-1797010927069';
+const FILES = [
+  './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
+  'arlberg/network.json', 'arlberg/terrain.png', 'arlberg/apres.json', 'arlberg/huts.json',
+  'fonts/barlow_condensed_bold.ttf', 'fonts/barlow_condensed_medium.ttf', 'fonts/barlow_condensed_semibold.ttf',
+  'fonts/barlow_medium.ttf', 'fonts/barlow_regular.ttf', 'fonts/barlow_semibold.ttf',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// the page and its code: the newest version when there is a network, the cached one on the mountain
+const FRESH = /\/(index\.html|app\.js|style\.css|sw\.js)?$/;
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin === location.origin && (e.request.mode === 'navigate' || FRESH.test(url.pathname))) {
+    // weak signal on the mountain: after 3 seconds the cached copy wins
+    const late = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 3000));
+    e.respondWith(
+      Promise.race([fetch(e.request), late]).then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+        return res;
+      }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || caches.match('index.html'))),
+    );
+    return;
+  }
+  e.respondWith(
+    caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(res => {
+      if (res.ok && new URL(e.request.url).origin === location.origin) {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+      }
+      return res;
+    })),
+  );
+});
