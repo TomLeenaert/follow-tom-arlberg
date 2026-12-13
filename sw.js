@@ -1,6 +1,10 @@
 // Offline first: everything the app needs is cached on the first visit, so it works on the mountain without signal.
-// 1797021806142 changes with every build; a new build gets a new cache and the old one is removed.
-const CACHE = 'follow-tom-1797021806142';
+// 1797176279594 changes with every build; a new build gets a new cache and the old one is removed.
+// The sites of the other ski areas share this origin (tomleenaert.github.io), so only this area's caches are touched.
+const PREFIX = 'follow-tom-arlberg-';
+const CACHE = PREFIX + '1797176279594';
+// the Arlberg site's caches from before the split were called follow-tom-<version>
+const LEGACY = 'yes' === 'yes';
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'arlberg/network.json', 'arlberg/terrain.png', 'arlberg/apres.json', 'arlberg/huts.json',
@@ -15,7 +19,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && (k.startsWith(PREFIX) || (LEGACY && /^follow-tom-\d+$/.test(k)))).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
